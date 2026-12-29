@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bench page</title>
+  </head>
+  <body>
+    <form id="form"><input id="new" aria-label="New task" /></form>
+    <ul id="list"></ul>
+    <button id="sort">Sort rows</button>
+    <table>
+      <tbody id="rows"></tbody>
+    </table>
+    <script>
+      const list = document.getElementById("list");
+      const input = document.getElementById("new");
+      const rows = document.getElementById("rows");
+
+      document.getElementById("form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const item = document.createElement("li");
+        item.textContent = input.value;
+        item.addEventListener("click", () => item.classList.toggle("done"));
+        list.append(item);
+        input.value = "";
+      });
+
+      for (let i = 0; i < 3000; i++) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.textContent = String((i * 7919) % 3000);
+        row.append(cell);
+        rows.append(row);
+      }
+
+      document.getElementById("sort").addEventListener("click", () => {
+        const sorted = [...rows.children].sort(
+          (a, b) => Number(a.textContent) - Number(b.textContent)
+        );
+        rows.replaceChildren(...sorted);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,92 @@
+name: Celesto speed
+
+on:
+  push:
+    branches: [celesto-speed-test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: celesto-speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [celesto-micro, celesto-small, celesto-standard, celesto-large]
+    env:
+      RUST_VERSION: "1.101.0"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Machine
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)|MHz' || true
+          free -h
+          df -h /
+          docker version --format 'docker {{.Server.Version}}'
+
+      # Rust: compile ripgrep, a real project with about 50 crates.
+      - uses: actions/checkout@v7
+        with:
+          repository: BurntSushi/ripgrep
+          ref: "16.0.0"
+          path: ripgrep
+
+      - name: "Rust: toolchain"
+        run: |
+          if ! command -v rustup; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+              sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          command -v cc || { sudo apt-get update && sudo apt-get install -y gcc libc6-dev; }
+
+      - name: "Rust: download crates"
+        working-directory: ripgrep
+        run: cargo "+$RUST_VERSION" fetch --locked
+
+      - name: "Rust: compile"
+        working-directory: ripgrep
+        run: cargo "+$RUST_VERSION" build --locked --offline
+
+      # Docker: three images, each built from nothing.
+      - name: "Docker: go image"
+        if: ${{ !cancelled() }}
+        run: docker build --no-cache --progress=plain -t bench-go -f ci-bench/docker/go.Dockerfile ci-bench/docker
+
+      - name: "Docker: node image"
+        if: ${{ !cancelled() }}
+        run: docker build --no-cache --progress=plain -t bench-node -f ci-bench/docker/node.Dockerfile ci-bench/docker
+
+      - name: "Docker: python image"
+        if: ${{ !cancelled() }}
+        run: docker build --no-cache --progress=plain -t bench-python -f ci-bench/docker/python.Dockerfile ci-bench/docker
+
+      # Playwright: 20 browser tests, one worker per vCPU.
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: "24"
+
+      - name: "Playwright: install"
+        if: ${{ !cancelled() }}
+        working-directory: ci-bench/playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: "Playwright: test"
+        if: ${{ !cancelled() }}
+        working-directory: ci-bench/playwright
+        run: npx playwright test

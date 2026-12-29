@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 
 const pageUrl = pathToFileURL(path.join(__dirname, "page.html")).href;
 
-for (let run = 1; run <= 20; run++) {
+for (let run = 1; run <= 40; run++) {
   test(`tasks, sort and screenshot ${run}`, async ({ page }) => {
     await page.goto(pageUrl);
 
